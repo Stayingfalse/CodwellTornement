@@ -207,7 +207,7 @@ function renderDetailTrophies(ds) {
     document.getElementById(id).innerHTML =
       `<div class="trophy-icon">${icon}</div><div class="trophy-label">${label}</div>` + body;
   };
-  set('trophy-accuracy', '🔍', 'Sharpest Guesser', ds.sharpest
+  set('trophy-accuracy', '🎯', 'Sharpest Guesser', ds.sharpest
     ? `<div class="trophy-name">${esc(ds.sharpest.name)}</div>` +
       `<div class="trophy-rate">${pct(ds.sharpest.guessAccuracy)} of picks correct &middot; ${ds.sharpest.guesses} guesses</div>`
     : `<div class="trophy-empty">Need ${ds.ACC_MIN_GUESSES}+ tracked guesses</div>`);
@@ -422,8 +422,8 @@ function showStatsEmpty(msg) {
     if (_ch[id]) { _ch[id].destroy(); delete _ch[id]; }
   });
   document.getElementById('stat-cards').innerHTML = '';
-  document.getElementById('trophy-guesser').innerHTML   = '<div class="trophy-icon">🎯</div><div class="trophy-label">Best Guesser</div><div class="trophy-empty">No data</div>';
-  document.getElementById('trophy-spymaster').innerHTML = '<div class="trophy-icon">🕵️</div><div class="trophy-label">Best Spymaster</div><div class="trophy-empty">No data</div>';
+  document.getElementById('trophy-guesser').innerHTML   = '<div class="trophy-icon">🔎</div><div class="trophy-label">Best Guesser</div><div class="trophy-empty">No data</div>';
+  document.getElementById('trophy-spymaster').innerHTML = '<div class="trophy-icon">🧠</div><div class="trophy-label">Best Spymaster</div><div class="trophy-empty">No data</div>';
   document.getElementById('stats-table-body').innerHTML = `<tr><td colspan="7" style="text-align:center;padding:1.5rem;color:var(--text-faint)">${esc(msg)}</td></tr>`;
 }
 
@@ -432,23 +432,23 @@ function renderTrophies({ bestGuesser, bestSpymaster }) {
   const tg = document.getElementById('trophy-guesser');
   if (bestGuesser) {
     tg.innerHTML =
-      '<div class="trophy-icon">🎯</div>' +
+      '<div class="trophy-icon">🔎</div>' +
       '<div class="trophy-label">Best Guesser</div>' +
       `<div class="trophy-name">${esc(displayName(bestGuesser.id))}</div>` +
       `<div class="trophy-rate">${(bestGuesser.rate * 100).toFixed(1)}% win rate &middot; ${bestGuesser.games} games</div>`;
   } else {
-    tg.innerHTML = '<div class="trophy-icon">🎯</div><div class="trophy-label">Best Guesser</div><div class="trophy-empty">Need 3+ guesser games</div>';
+    tg.innerHTML = '<div class="trophy-icon">🔎</div><div class="trophy-label">Best Guesser</div><div class="trophy-empty">Need 3+ guesser games</div>';
   }
 
   const ts = document.getElementById('trophy-spymaster');
   if (bestSpymaster) {
     ts.innerHTML =
-      '<div class="trophy-icon">🕵️</div>' +
+      '<div class="trophy-icon">🧠</div>' +
       '<div class="trophy-label">Best Spymaster</div>' +
       `<div class="trophy-name">${esc(displayName(bestSpymaster.id))}</div>` +
       `<div class="trophy-rate">${(bestSpymaster.rate * 100).toFixed(1)}% win rate &middot; ${bestSpymaster.games} games</div>`;
   } else {
-    ts.innerHTML = '<div class="trophy-icon">🕵️</div><div class="trophy-label">Best Spymaster</div><div class="trophy-empty">Need 3+ spymaster games</div>';
+    ts.innerHTML = '<div class="trophy-icon">🧠</div><div class="trophy-label">Best Spymaster</div><div class="trophy-empty">Need 3+ spymaster games</div>';
   }
 }
 

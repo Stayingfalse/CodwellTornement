@@ -243,7 +243,9 @@ small { font-size: 0.8em; color: var(--text-faint); font-weight: 500; }
 .vs { font-size: 10px; font-weight: 700; color: var(--text-faint); text-transform: uppercase; }
 .p { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .p.spy { font-weight: 600; }
-.p.spy::before { content: "🔎"; font-size: 10px; margin-right: 3px; filter: grayscale(0.3); }
+.p::before { font-size: 10px; margin-right: 3px; filter: grayscale(0.3); }
+.p.spy::before { content: "🧠"; }
+.p.guess::before { content: "🔎"; }
 .p.is-me { color: var(--accent); }
 
 /* When a match card is narrow, stack the two teams. */

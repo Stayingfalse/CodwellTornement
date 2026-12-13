@@ -183,7 +183,7 @@ function startScoreEdit(trigger) {
 // ── Matches ────────────────────────────────────────────────────────────────
 function playerHtml(id, role) {
   const me = myId();
-  return `<span class="p${id === me ? ' is-me' : ''}${role === 'spy' ? ' spy' : ''}" title="${esc(displayName(id))}${role === 'spy' ? ' (spymaster)' : ' (guesser)'}">${esc(displayName(id))}</span>`;
+  return `<span class="p${id === me ? ' is-me' : ''}${role === 'spy' ? ' spy' : ' guess'}" title="${esc(displayName(id))}${role === 'spy' ? ' (spymaster)' : ' (operative)'}">${esc(displayName(id))}</span>`;
 }
 
 function teamHtml(team, color) {
