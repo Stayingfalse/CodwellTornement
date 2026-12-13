@@ -405,7 +405,7 @@ The bot starts an HTTP server alongside the Discord bot. Port defaults to `80` a
 Accessible at your `WEB_URL` (no login required):
 
 - **Status** — progress through the tournament, current round, round deadline, players
-- **Current round** — every match with one row per game (teams, spymaster 🔎, result) and live room status from codenames.game
+- **Current round** — every match with one row per game (teams with 🧠 spymaster and 🔎 operative, result) and live room status from codenames.game
 - **Standings** — points, games played and points per game; your own row and matches are highlighted when you're logged in
 - **Rounds** — one line per upcoming or completed round; expand any to see its matches
 - **Stats** — win rates, role splits, assassin hits and clue/guess stats, filterable by round

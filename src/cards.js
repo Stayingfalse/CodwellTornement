@@ -63,7 +63,7 @@ function linkButton(label, url) {
 
 function teamLine(team, color) {
   const dot = color === 'blue' ? '🔵' : '🔴';
-  return `${dot} 🔎 ${mention(team.spymaster)} & ${mention(team.guesser)}`;
+  return `${dot} 🧠 ${mention(team.spymaster)} & 🔎 ${mention(team.guesser)}`;
 }
 
 function lineup(grouping) {
@@ -188,12 +188,12 @@ function gameCard({ round, matchNumber, gameIndex, games, bridgeEnabled, intro =
   const title = intro
     ? `## Round ${round} · Match ${matchNumber}\n**Game 1 of ${games.length}**`
     : `## Game ${gameIndex} of ${games.length}\n-# Round ${round} · Match ${matchNumber}`;
-  text(c, `${title}\n${lineup(g)}\n-# 🔎 = spymaster`);
+  text(c, `${title}\n${lineup(g)}\n-# 🧠 = spymaster · 🔎 = operative`);
   if (intro && games.length > 1) {
     divider(c);
     const plan = games.map((x, i) =>
-      `\`G${i + 1}\` 🔵 ${mention(x.blue.spymaster)} & ${mention(x.blue.guesser)}  vs  🔴 ${mention(x.red.spymaster)} & ${mention(x.red.guesser)}`);
-    text(c, clamp(`**Match plan** (spymaster first)\n${plan.join('\n')}`, 1800));
+      `\`G${i + 1}\` ${teamLine(x.blue, 'blue')}  vs  ${teamLine(x.red, 'red')}`);
+    text(c, clamp(`**Match plan**\n${plan.join('\n')}`, 1800));
   }
   divider(c);
   const how = bridgeEnabled
