@@ -33,7 +33,7 @@ The full API contract is in that repo's
 
 ## Rooms the bot hosts
 
-With `AUTO_TABLES=1`, nobody has to create a room. Once a match starts (turn-based,
+Nobody has to create a room. Once a match starts (turn-based,
 or 15 minutes before its [live night](match-planning.md)), this bot asks the BGA
 bot for a table, and the BGA bot creates the room and runs it as its host:
 
@@ -55,7 +55,10 @@ The games the bot starts use its own English word list, not the site's. A
 player can pick another language in the room before the first game; the bot
 then leaves starting the games to the players.
 
-It is off by default and needs a BGA bot version that supports hosted tables.
+It is on whenever the bridge is set up. `AUTO_TABLES=0` turns it off, so players
+create and post their own rooms. It needs a BGA bot version that supports hosted
+tables; with an older one, players are asked to post a room themselves if none
+appears.
 
 ## Live status and nudges
 
@@ -123,7 +126,7 @@ the match threads (it needs **View Channel**, **Send Messages in Threads** and
 |---|---|
 | `BRIDGE_TOKEN` | Shared secret with the BGA bot. Leave empty to turn the bridge off. |
 | `BRIDGE_URLS` | Comma-separated base URLs of the BGA bot's bridge API, tried in order: internal first, public HTTPS fallback. Example: `http://bga-bot:8081,https://bga.example.com` |
-| `AUTO_TABLES` | `1` to have the BGA bot create and run each match's room (see above). Off by default. |
+| `AUTO_TABLES` | On by default: the BGA bot creates and runs each match's room (see above). `0` turns it off. |
 
 The BGA bot sends results to `POST /api/bridge/codenames/result` on this bot's
 web server. Give it both addresses in its `BRIDGE_CALLBACK_URLS`, e.g.

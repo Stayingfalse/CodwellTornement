@@ -61,7 +61,8 @@ const bridgeClient = codenamesBridge.createBridgeClient({
   baseUrls: codenamesBridge.parseUrlList(process.env.BRIDGE_URLS),
 });
 // Have the BGA bot create and host each match's room (seats, start, next game).
-const AUTO_TABLES = bridgeClient.enabled && /^(1|true|yes|on)$/i.test((process.env.AUTO_TABLES || '').trim());
+// On whenever the bridge is, unless AUTO_TABLES turns it off.
+const AUTO_TABLES = bridgeClient.enabled && !/^(0|false|no|off)$/i.test((process.env.AUTO_TABLES || '').trim());
 const tableRequestFailed = new Set(); // threads whose failed request was already logged
 // threadId -> signature of the binding the BGA bot last accepted (persisted, survives resets)
 let codenamesBridgeSynced = {};
