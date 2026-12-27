@@ -217,11 +217,20 @@ function liveStatusHtml(matchNumber) {
   if (!st) return '';
   const parts = [];
   const live = st.live;
+  const plan = st.plan;
+  const deciding = plan && !plan.started;
+  if (plan) {
+    const when = plan.date && new Date(plan.date).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    if (plan.stage === 'live') parts.push('<span class="live">🎉 Live night</span>');
+    else if (plan.stage === 'scheduled') parts.push(`<span>📅 Live ${esc(when)}</span>`);
+    else if (deciding) parts.push('<span>📅 Planning a live night</span>');
+    else parts.push('<span>🐢 Turn-based</span>');
+  }
   const name = p => (p.id && D.playerNames && D.playerNames[p.id]) || p.name || 'someone';
   if (live) {
     const team = live.activeTeam === 'red' ? '🔴 Red' : live.activeTeam === 'blue' ? '🔵 Blue' : '';
     switch (live.state) {
-      case 'no_room': parts.push('<span>📎 No room posted yet</span>'); break;
+      case 'no_room': if (!deciding) parts.push('<span>📎 No room posted yet</span>'); break;
       case 'lobby': parts.push(`<span>🛋️ Room ready · game ${st.game} not started</span>`); break;
       case 'finished': parts.push(`<span>🏁 Game over in the room · game ${st.game} not started</span>`); break;
       case 'unreachable': parts.push('<span>⚠️ Live status unavailable</span>'); break;

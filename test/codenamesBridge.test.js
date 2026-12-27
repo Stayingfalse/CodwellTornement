@@ -208,7 +208,7 @@ test('buildBinding sends players, names and the current game line-up', () => {
       blue: { spymaster: '2', operative: '1' },
       red: { spymaster: '4', operative: '3' },
     },
-    deadline: null,
+    deadline: null, quiet_until: null,
   });
 });
 
@@ -325,4 +325,9 @@ test('nudges for a hosted room only ask players to enter it', () => {
   const plan = bridge.planNudge({ status, players: ['1'], game: 2 });
   assert.match(plan.content, /enter your name/);
   assert.match(bridge.planNudge({ status: { ...status, hosted: false }, players: ['1'], game: 2 }).content, /Take your seats/);
+});
+
+test('buildBinding says until when a live night runs', () => {
+  const binding = bridge.buildBinding({ guildId: '5', externalRef: 'R1M1', grouping: GROUPING, currentGrouping: GROUPING, game: 1, quietUntilMs: 1_800_000_000_500 });
+  assert.equal(binding.quiet_until, 1_800_000_000);
 });

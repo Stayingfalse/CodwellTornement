@@ -8,6 +8,8 @@ const fs = require('fs').promises;
 const path = require('path');
 const codenamesBridge = require('./codenamesBridge');
 const scheduler = require('./scheduler');
+const matchPlan = require('./matchPlan');
+const { createPlanFlow } = require('./planFlow');
 const cards = require('./cards');
 const scoring = require('./scoring');
 const resultGuard = require('./resultGuard');
@@ -59,7 +61,8 @@ const bridgeClient = codenamesBridge.createBridgeClient({
   baseUrls: codenamesBridge.parseUrlList(process.env.BRIDGE_URLS),
 });
 // Have the BGA bot create and host each match's room (seats, start, next game).
-const AUTO_TABLES = bridgeClient.enabled && /^(1|true|yes|on)$/i.test((process.env.AUTO_TABLES || '').trim());
+// On whenever the bridge is, unless AUTO_TABLES turns it off.
+const AUTO_TABLES = bridgeClient.enabled && !/^(0|false|no|off)$/i.test((process.env.AUTO_TABLES || '').trim());
 const tableRequestFailed = new Set(); // threads whose failed request was already logged
 // threadId -> signature of the binding the BGA bot last accepted (persisted, survives resets)
 let codenamesBridgeSynced = {};
@@ -71,6 +74,26 @@ const BRIDGE_STATUS_INTERVAL_MS = 2 * 60 * 1000;
 // threadId -> live status from the BGA bot (in memory; refreshed every 2 minutes)
 const bridgeStatus = {};
 let bridgeStatusRunning = false;
+
+// Planning when each match is played: a live night or turn-based (src/planFlow.js)
+const planFlow = createPlanFlow({
+  matches: () => tournament.activeMatches,
+  save: () => saveTournamentData(),
+  deadline: () => tournament.roundDeadline,
+  getThread: async (match) => {
+    const guild = client.guilds.cache.get(process.env.GUILD_ID);
+    const thread = guild ? await guild.channels.fetch(match.threadId).catch(() => null) : null;
+    if (thread && thread.archived) await thread.setArchived(false).catch(() => null);
+    return thread;
+  },
+  nameOf: id => tournament.playerNames[id] || 'another player',
+  isAdmin: interaction => Boolean(process.env.ADMIN_ROLE_ID && interaction.member.roles.cache.has(process.env.ADMIN_ROLE_ID)),
+  autoTables: AUTO_TABLES,
+  hasRoom: match => hasRoom(match),
+  // If the thread isn't linked to the BGA bot yet, the status poll asks again once it is.
+  openRoom: match => (AUTO_TABLES && codenamesBridgeSynced[match.threadId] ? requestTable(match) : null),
+});
+const PLAN_TICK_MS = 60 * 1000;
 
 // Round timer handles (in-memory only)
 let roundWarningTimer = null;
@@ -188,6 +211,8 @@ client.once('clientReady', async () => {
     setTimeout(() => pollBridgeStatus().catch(e => console.error('[bridge] Status poll failed:', e.message)), 5000);
     setInterval(() => pollBridgeStatus().catch(e => console.error('[bridge] Status poll failed:', e.message)), BRIDGE_STATUS_INTERVAL_MS);
   }
+
+  setInterval(() => planFlow.tick(), PLAN_TICK_MS);
 
   // Register commands
   const guild = client.guilds.cache.get(process.env.GUILD_ID);
@@ -395,6 +420,7 @@ async function syncBridgeBindings() {
           playerNames: tournament.playerNames,
           deadlineMs: tournament.roundDeadline,
           // A hosted room would replay this game while its result waits to be confirmed.
+          quietUntilMs: matchPlan.quietUntil(match.plan),
           holdLineup: AUTO_TABLES && Object.values(match.pendingBridgeResults || {}).some(p => p.gamePhase === game),
         }));
       }
@@ -426,7 +452,8 @@ async function pollBridgeStatus() {
       const res = await bridgeClient.getBinding(match.threadId);
       if (res.ok) {
         bridgeStatus[match.threadId] = codenamesBridge.summariseStatus(res.data);
-        if (AUTO_TABLES && bridgeStatus[match.threadId].state === 'no_room') await requestTable(match);
+        if (hasRoom(match)) await planFlow.noticeStarted(match); // someone posted a room
+        else if (AUTO_TABLES && matchPlan.isStarted(match) && bridgeStatus[match.threadId].state === 'no_room') await requestTable(match);
       } else if (res.status === 404) {
         // The BGA bot has forgotten this thread (e.g. a fresh database): bind it again.
         delete codenamesBridgeSynced[match.threadId];
@@ -444,8 +471,14 @@ async function pollBridgeStatus() {
   }
 }
 
-// Get the BGA bot to host a room for a match that has none (a new match, or its
-// room is gone). Runs again with every poll until there is one; meanwhile
+// Is a codenames.game room open in the match thread, as far as we know?
+function hasRoom(match) {
+  const status = bridgeStatus[match.threadId];
+  return Boolean(status && ['lobby', 'in_progress', 'finished'].includes(status.state));
+}
+
+// Get the BGA bot to host a room for a started match that has none (it just
+// started, or its room is gone). Runs again with every poll until there is one; meanwhile
 // players can still post their own.
 async function requestTable(match) {
   const res = await bridgeClient.openTable(match.threadId);
@@ -470,6 +503,7 @@ function buildMatchStatus() {
       threadUrl: getThreadUrl(match.threadId),
       game: match.gamePhase ?? 1,
       pendingConfirmations: Object.keys(match.pendingBridgeResults || {}).length,
+      plan: match.plan ? { stage: matchPlan.stage(match, Date.now(), tournament.roundDeadline), date: match.plan.date, started: match.plan.started } : null,
       live: bridgeClient.enabled ? (bridgeStatus[match.threadId] || null) : null,
     };
   }
@@ -631,7 +665,9 @@ async function handleInteraction(interaction) {
   } else if (interaction.isButton()) {
     const { customId } = interaction;
 
-    if (customId === 'signup') {
+    if (customId.startsWith('plan_')) {
+      await planFlow.handle(interaction);
+    } else if (customId === 'signup') {
       if (tournament.started || startingTournament) {
         await interaction.reply({ content: 'Tournament has already started! Sign-ups are closed.', flags: MessageFlags.Ephemeral });
         return;
@@ -999,8 +1035,14 @@ async function handleInteraction(interaction) {
       await closeSignups(interaction.guild);
       await interaction.editReply({ content: `✅ Signups closed. Future rounds recalculated.` });
     }
+  } else if (interaction.isStringSelectMenu()) {
+    if (interaction.customId === 'plan_sel') await planFlow.handle(interaction);
   } else if (interaction.isModalSubmit()) {
     const { customId } = interaction;
+    if (customId.startsWith('plan_')) {
+      await planFlow.handle(interaction);
+      return;
+    }
     if (customId.startsWith('outcome_modal_')) {
       const parts = customId.split('_');
       const winner = parts[2]; // blue or red
@@ -1151,7 +1193,7 @@ async function allocateRound(guild, { restart = false, deadlineMs: keepDeadlineM
       await thread.send(cards.gameCard({
         round: tournament.currentRound, matchNumber, gameIndex: 1, games, bridgeEnabled: bridgeClient.enabled, autoTables: AUTO_TABLES, intro: true,
       }));
-      tournament.activeMatches.push({ grouping, games: roundEntry.games || undefined, gamesPlanned: gamesPerMatch, phaseSequence: roundEntry.games ? undefined : phaseSequence, threadId: thread.id, matchNumber, gamePhase: 1, game1Result: null, phaseResults: {}, matchCreatedAt: new Date().toISOString() });
+      tournament.activeMatches.push({ grouping, games: roundEntry.games || undefined, gamesPlanned: gamesPerMatch, phaseSequence: roundEntry.games ? undefined : phaseSequence, threadId: thread.id, matchNumber, gamePhase: 1, game1Result: null, phaseResults: {}, matchCreatedAt: new Date().toISOString(), plan: matchPlan.createPlan() });
     } catch (e) {
       console.error(`Failed to create thread for match ${matchNumber}:`, e.message);
     }
@@ -1178,6 +1220,7 @@ async function allocateRound(guild, { restart = false, deadlineMs: keepDeadlineM
   tournament.roundRoster = Array.from(tournament.players);
   clearRoundDecision(guild);
   await saveTournamentData();
+  await Promise.all(tournament.activeMatches.map(match => planFlow.showCard(match))); // asks each match how to play
   scheduleRoundTimers(guild);
   startThreadKeepAlive(guild);
   refreshSetupMessage(guild).catch(() => null);
@@ -1638,6 +1681,12 @@ async function sendThreadKeepAlive(guild) {
       // With live status, nudge about what's actually holding the match up;
       // games in progress are left to the BGA bot's own turn reminders.
       const g = match.grouping;
+      if (!matchPlan.isStarted(match)) {
+        const chase = planFlow.nudge(match);
+        if (chase) await thread.send({ content: chase.content, allowedMentions: { users: chase.users } });
+        continue;
+      }
+      if (match.plan && match.plan.liveAt) continue;
       const plan = bridgeClient.enabled
         ? codenamesBridge.planNudge({
           status: bridgeStatus[match.threadId],
@@ -1947,6 +1996,7 @@ async function recordGameResult(ctx, matchData, winner, assassin, remainingCards
     const nextPhase = gamePhase + 1;
     matchData.gamePhase = nextPhase;
     await saveTournamentData();
+    if (matchData.plan) await planFlow.noticeStarted(matchData);
     refreshSetupMessage(guild).catch(() => null);
 
     await safely('reply with the result', () => ctx.reply(`${resultLine}\n\n_Game ${nextPhase} is starting._`));
@@ -2298,7 +2348,7 @@ function buildWebData() {
     history: tournament.history,
     // Games already logged in matches still being played, shaped like history entries.
     liveHistory: tournament.activeMatches.flatMap(matchHistoryEntries),
-    activeMatches: tournament.activeMatches,
+    activeMatches: tournament.activeMatches.map(({ plan, ...match }) => match), // who is free when stays in Discord
     leftPlayers: left,
     pendingRemoval: tournament.pendingRemoval !== null,
     signupsReopened: tournament.signupsReopened,

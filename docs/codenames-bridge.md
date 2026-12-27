@@ -33,9 +33,9 @@ The full API contract is in that repo's
 
 ## Rooms the bot hosts
 
-With `AUTO_TABLES=1`, nobody has to create a room. When a match thread opens,
-this bot asks the BGA bot for a table, and the BGA bot creates the room and
-runs it as its host:
+Nobody has to create a room. Once a match starts (turn-based,
+or 15 minutes before its [live night](match-planning.md)), this bot asks the BGA
+bot for a table, and the BGA bot creates the room and runs it as its host:
 
 - **Seats:** players open the room from the card and enter their name. Each is
   matched to their Discord account as usual, then put in the right seat.
@@ -55,7 +55,10 @@ The games the bot starts use its own English word list, not the site's. A
 player can pick another language in the room before the first game; the bot
 then leaves starting the games to the players.
 
-It is off by default and needs a BGA bot version that supports hosted tables.
+It is on whenever the bridge is set up. `AUTO_TABLES=0` turns it off, so players
+create and post their own rooms. It needs a BGA bot version that supports hosted
+tables; with an older one, players are asked to post a room themselves if none
+appears.
 
 ## Live status and nudges
 
@@ -65,12 +68,15 @@ It is off by default and needs a BGA bot version that supports hosted tables.
   "📎 No room posted yet", "🛋️ Room ready · Game 3 not started", "✋ Result
   waiting for confirmation". Waits turn amber after 24 hours and red after
   72, and there's a link to the match thread.
+- **Live nights:** turns aren't pinged for 12 hours from when the room opens. This
+  needs a BGA bot version that supports `quiet_until`; older ones keep pinging.
 - **Turn reminders (BGA bot):** a turn that has waited a day is pinged again,
   then once a day after that. Within 48 hours of the round deadline it's
   every 6 hours, and the ping says when the round ends. This is set with
   `CODENAMES_REMINDER_HOURS` on the BGA bot.
 - **Keep-alive messages (this bot, every 2–3 days)** now chase what's holding
   each match up:
+  - no date set and not started: see [planning](match-planning.md);
   - no room posted: the players are asked to create one;
   - the room is sitting in the lobby: they're asked to take their seats and
     start;
@@ -120,7 +126,7 @@ the match threads (it needs **View Channel**, **Send Messages in Threads** and
 |---|---|
 | `BRIDGE_TOKEN` | Shared secret with the BGA bot. Leave empty to turn the bridge off. |
 | `BRIDGE_URLS` | Comma-separated base URLs of the BGA bot's bridge API, tried in order: internal first, public HTTPS fallback. Example: `http://bga-bot:8081,https://bga.example.com` |
-| `AUTO_TABLES` | `1` to have the BGA bot create and run each match's room (see above). Off by default. |
+| `AUTO_TABLES` | On by default: the BGA bot creates and runs each match's room (see above). `0` turns it off. |
 
 The BGA bot sends results to `POST /api/bridge/codenames/result` on this bot's
 web server. Give it both addresses in its `BRIDGE_CALLBACK_URLS`, e.g.

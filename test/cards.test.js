@@ -85,7 +85,7 @@ test('bridge confirmation keeps its button ids', () => {
 
 test('gameCard tells players the bot runs the room when it does', () => {
   const card = (opts) => JSON.stringify(cards.gameCard({ round: 3, matchNumber: 1, gameIndex: 1, games: SIX, bridgeEnabled: true, ...opts }));
-  assert.match(card({ autoTables: true, intro: true }), /The bot is opening a \*\*codenames\.game\*\* room/);
+  assert.match(card({ autoTables: true, intro: true }), /choose how to play.*opens a \*\*codenames\.game\*\* room/);
   assert.match(card({ autoTables: true }), /puts you in your new seats/);
-  assert.match(card({ intro: true }), /Post your \*\*codenames\.game\*\* room link/);
+  assert.match(card({ intro: true }), /post your \*\*codenames\.game\*\* room link/);
 });

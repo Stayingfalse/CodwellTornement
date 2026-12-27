@@ -182,6 +182,68 @@ function roundCard({ round, matches, deadlineMs }) {
 
 // One game of a match, posted in its thread with the result buttons.
 // `intro` (game 1) pings the four players and lists the whole match plan.
+// How a match gets played: planning a live night, or turn-based. See src/planFlow.js
+// for the arguments (built from match.plan by src/matchPlan.js).
+function planCard({ stage, started, date, tally, unanswered, confirmable, turnVotes, turnVotesNeeded, pings = [] }) {
+  const c = new ContainerBuilder().setAccentColor(COLORS.confirm);
+  const button = (id, label, style, emoji) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style).setEmoji(emoji);
+  if (stage === 'live') {
+    text(c, "## 🎉 Live night\nYou're playing this match live. Have fun!");
+    return payload([c], { pings });
+  }
+  if (stage === 'scheduled') {
+    text(c, `## 📅 Live night: ${ts(date, 'F')}\nStarts ${ts(date, 'R')}. The room opens 15 minutes before.`);
+    c.addActionRowComponents(new ActionRowBuilder().addComponents(
+      button('plan_early', 'Start early', ButtonStyle.Success, '▶️'),
+      button('plan_change', 'Change time', ButtonStyle.Secondary, '📅'),
+    ));
+    return payload([c], { pings });
+  }
+  text(c, started
+    ? "## 📅 Plan a live night (optional)\nYou're playing turn-based. If you'd rather finish live, find a time that suits all of you."
+    : '## 📅 How do you want to play?\n**Plan a live night** and play every game together: pick the times you can make. Or **start now, turn-based**, and take your turns whenever you like.');
+  if (tally.length) {
+    const who = t => [
+      t.missing.length ? `not ${t.missing.map(mention).join(', ')}` : null,
+      t.waiting.length ? `waiting for ${t.waiting.map(mention).join(', ')}` : null,
+    ].filter(Boolean).join(' · ');
+    const total = tally[0].free.length + tally[0].missing.length + tally[0].waiting.length;
+    const lines = tally.slice(0, 6).map(t => (t.free.length === total
+      ? `✅ ${ts(t.slot, 'F')} · **suits everyone**`
+      : `▫️ ${ts(t.slot, 'F')} · ${t.free.length} of ${total} · ${who(t)}`));
+    if (tally.length > 6) lines.push(`-# …and ${tally.length - 6} more`);
+    divider(c);
+    text(c, `**Best times so far** (shown in your time zone)\n${lines.join('\n')}`);
+  }
+  if (stage === 'agreed') text(c, 'A time suits everyone. Anyone can confirm it:');
+  else if (stage === 'no_overlap') text(c, '⚠️ Everyone has answered, but no time suits all of you. Add more times or suggest another one.');
+  else if (tally.length) text(c, `-# Still to answer: ${unanswered.map(mention).join(', ')}`);
+  if (confirmable.length) {
+    c.addActionRowComponents(new ActionRowBuilder().addComponents(confirmable.map(({ slot, label }) =>
+      button(`plan_ok_${slot}`, `Confirm ${label} UK`, ButtonStyle.Success, '✅'))));
+  }
+  const row = [
+    button('plan_pick', 'Pick my times', ButtonStyle.Primary, '📅'),
+    button('plan_other', 'Suggest another time', ButtonStyle.Secondary, '🕒'),
+  ];
+  if (!started) {
+    row.push(button('plan_turn', `Start now, turn-based${turnVotesNeeded > 1 ? ` (${turnVotes}/${turnVotesNeeded})` : ''}`, ButtonStyle.Secondary, '🐢'));
+  }
+  c.addActionRowComponents(new ActionRowBuilder().addComponents(row));
+  return payload([c], { pings });
+}
+
+// No live night after a few days: offer to start anyway.
+function planSuggestCard({ players }) {
+  const c = new ContainerBuilder().setAccentColor(COLORS.confirm);
+  text(c, `## 🐢 Start turn-based?\n${players.map(mention).join(' ')} you haven't set a live night yet. You could start turn-based now and keep planning: if you agree on a night later, you carry on live from the game you've reached.`);
+  c.addActionRowComponents(new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('plan_turn').setLabel('Start turn-based').setEmoji('🐢').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId('plan_keep').setLabel('Keep planning').setEmoji('📅').setStyle(ButtonStyle.Secondary),
+  ));
+  return payload([c], { pings: players });
+}
+
 function gameCard({ round, matchNumber, gameIndex, games, bridgeEnabled, autoTables = false, intro = false }) {
   const g = games[gameIndex - 1];
   const c = new ContainerBuilder().setAccentColor(intro ? COLORS.game : COLORS.nextGame);
@@ -198,13 +260,13 @@ function gameCard({ round, matchNumber, gameIndex, games, bridgeEnabled, autoTab
   divider(c);
   const how = bridgeEnabled && autoTables
     ? (intro
-      ? "🕵️ The bot is opening a **codenames.game** room for this match and will post it here. Open it and enter your name: the bot puts you in your seats, starts every game and logs the results. You're all hosts too, so anyone can start a game. No room after a few minutes? Create one and post the link. The buttons below are a fallback."
+      ? "🕵️ First choose how to play on the card below. The bot then opens a **codenames.game** room and posts it here. Open it and enter your name: the bot puts you in your seats, starts every game and logs the results. You're all hosts too, so anyone can start a game. The buttons below are a fallback."
       : '🕵️ The bot opens this game in the same room, puts you in your new seats and logs the result.')
     : bridgeEnabled
     ? (intro
-      ? '🕵️ Post your **codenames.game** room link here and every result is logged automatically. Use the same room for every game (**Play next game**). The buttons below are a fallback.'
+      ? '🕵️ First choose how to play on the card below. When you start, post your **codenames.game** room link here and every result is logged automatically. Use the same room for every game (**Play next game**). The buttons below are a fallback.'
       : '🕵️ Use **Play next game** in the same codenames.game room — the result is logged automatically.')
-    : `Play game ${gameIndex}, then log the result:`;
+    : `${intro ? 'Choose how to play on the card below. ' : ''}Play game ${gameIndex}, then log the result:`;
   text(c, how);
   const suffix = gameIndex > 1 ? `_g${gameIndex}` : '';
   c.addActionRowComponents(new ActionRowBuilder().addComponents(
@@ -287,6 +349,8 @@ module.exports = {
   COLORS,
   tournamentCard,
   roundCard,
+  planCard,
+  planSuggestCard,
   gameCard,
   roundSummaryCard,
   roundExpiryCard,
