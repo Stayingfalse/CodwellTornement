@@ -182,7 +182,7 @@ function roundCard({ round, matches, deadlineMs }) {
 
 // One game of a match, posted in its thread with the result buttons.
 // `intro` (game 1) pings the four players and lists the whole match plan.
-function gameCard({ round, matchNumber, gameIndex, games, bridgeEnabled, intro = false }) {
+function gameCard({ round, matchNumber, gameIndex, games, bridgeEnabled, autoTables = false, intro = false }) {
   const g = games[gameIndex - 1];
   const c = new ContainerBuilder().setAccentColor(intro ? COLORS.game : COLORS.nextGame);
   const title = intro
@@ -196,7 +196,11 @@ function gameCard({ round, matchNumber, gameIndex, games, bridgeEnabled, intro =
     text(c, clamp(`**Match plan**\n${plan.join('\n')}`, 1800));
   }
   divider(c);
-  const how = bridgeEnabled
+  const how = bridgeEnabled && autoTables
+    ? (intro
+      ? "🕵️ The bot is opening a **codenames.game** room for this match and will post it here. Open it and enter your name: the bot puts you in your seats, starts every game and logs the results. You're all hosts too, so anyone can start a game. No room after a few minutes? Create one and post the link. The buttons below are a fallback."
+      : '🕵️ The bot opens this game in the same room, puts you in your new seats and logs the result.')
+    : bridgeEnabled
     ? (intro
       ? '🕵️ Post your **codenames.game** room link here and every result is logged automatically. Use the same room for every game (**Play next game**). The buttons below are a fallback.'
       : '🕵️ Use **Play next game** in the same codenames.game room — the result is logged automatically.')

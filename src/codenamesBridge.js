@@ -70,6 +70,12 @@ function createBridgeClient({ token, baseUrls, fetchImpl = globalThis.fetch, log
     return request('GET', BINDINGS_PATH + encodeURIComponent(channelId));
   }
 
+  // Ask the BGA bot to create and host a room for a bound thread. Safe to
+  // repeat: it returns the thread's room if there already is one.
+  function openTable(channelId) {
+    return request('POST', `${BINDINGS_PATH}${encodeURIComponent(channelId)}/table`);
+  }
+
   // Make the BGA bot's bindings match `desired` (Map threadId -> binding body).
   // `synced` (threadId -> signature of what the BGA bot last accepted) is
   // updated in place; returns true when it changed and should be persisted.
@@ -100,7 +106,7 @@ function createBridgeClient({ token, baseUrls, fetchImpl = globalThis.fetch, log
     return changed;
   }
 
-  return { enabled, putBinding, deleteBinding, getBinding, reconcile };
+  return { enabled, putBinding, deleteBinding, getBinding, openTable, reconcile };
 }
 
 // Discord user IDs seated in one team/role of a result payload. A player on two
@@ -191,8 +197,9 @@ function describeSeats(seats) {
 // What the BGA bot is told about one active match: who plays, what they're
 // called, and the seats for the game being played now. `lastEventId` is the
 // last result the tournament processed from the thread; the BGA bot only
-// trusts the line-up once it matches the last result it reported.
-function buildBinding({ guildId, externalRef, grouping, currentGrouping, game, lastEventId, playerNames, deadlineMs }) {
+// trusts the line-up once it matches the last result it reported. `holdLineup`
+// leaves the line-up out, which stops a room the BGA bot hosts from moving on.
+function buildBinding({ guildId, externalRef, grouping, currentGrouping, game, lastEventId, playerNames, deadlineMs, holdLineup = false }) {
   const ids = [grouping.blue.spymaster, grouping.blue.guesser, grouping.red.spymaster, grouping.red.guesser];
   const players = ids.filter(id => /^\d+$/.test(id));
   const names = {};
@@ -202,7 +209,7 @@ function buildBinding({ guildId, externalRef, grouping, currentGrouping, game, l
   }
   let lineup = null;
   const seats = currentGrouping && [currentGrouping.blue.spymaster, currentGrouping.blue.guesser, currentGrouping.red.spymaster, currentGrouping.red.guesser];
-  if (seats && seats.every(id => /^\d+$/.test(id))) {
+  if (!holdLineup && seats && seats.every(id => /^\d+$/.test(id))) {
     lineup = {
       game,
       last_event_id: lastEventId || null,
@@ -259,6 +266,7 @@ function summariseStatus(description, checkedAt = new Date().toISOString()) {
   return {
     state: PHASE_RANK[room.phase] ? room.phase : 'lobby',
     roomCount: rooms.length,
+    hosted: Boolean(room.hosted), // the BGA bot runs the room
     roomGame: room.game_number ?? null,
     activeTeam: TEAMS.has(room.active_team) ? room.active_team : null,
     activeRole: room.active_role === 'spymasters' || room.active_role === 'operatives' ? room.active_role : null,
@@ -292,6 +300,12 @@ function planNudge({ status, players, game, deadlineMs, pendingConfirmations = 0
     return {
       action: 'send', users,
       content: `📎 ${mentions} nobody has posted a codenames.game room for this match yet. Create one at https://codenames.game and post the link here to start Game ${game}.${deadline}`,
+    };
+  }
+  if (status.hosted && (status.state === 'lobby' || status.state === 'finished')) {
+    return {
+      action: 'send', users,
+      content: `🕵️ ${mentions} the room is ready but Game ${game} hasn't started yet. Open it from the room card and enter your name. If the card still doesn't know you, press **I'm playing**. The bot seats everyone and starts the game.${deadline}`,
     };
   }
   if (status.state === 'lobby' || status.state === 'finished') {

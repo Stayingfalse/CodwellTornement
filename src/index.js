@@ -58,6 +58,9 @@ const bridgeClient = codenamesBridge.createBridgeClient({
   token: BRIDGE_TOKEN,
   baseUrls: codenamesBridge.parseUrlList(process.env.BRIDGE_URLS),
 });
+// Have the BGA bot create and host each match's room (seats, start, next game).
+const AUTO_TABLES = bridgeClient.enabled && /^(1|true|yes|on)$/i.test((process.env.AUTO_TABLES || '').trim());
+const tableRequestFailed = new Set(); // threads whose failed request was already logged
 // threadId -> signature of the binding the BGA bot last accepted (persisted, survives resets)
 let codenamesBridgeSynced = {};
 let bridgeSyncTimer = null;
@@ -178,7 +181,7 @@ client.once('clientReady', async () => {
   // Load tournament data on startup
   await loadTournamentData();
   if (bridgeClient.enabled) {
-    console.log('[bridge] Codenames bridge enabled');
+    console.log(`[bridge] Codenames bridge enabled${AUTO_TABLES ? ', the BGA bot hosts the rooms' : ''}`);
     scheduleBridgeSync(0);
     // Retries bindings the BGA bot couldn't take (e.g. it was restarting).
     setInterval(() => scheduleBridgeSync(0), BRIDGE_RESYNC_INTERVAL_MS);
@@ -391,10 +394,16 @@ async function syncBridgeBindings() {
           lastEventId: (match.bridgeEvents || []).slice(-1)[0] || null,
           playerNames: tournament.playerNames,
           deadlineMs: tournament.roundDeadline,
+          // A hosted room would replay this game while its result waits to be confirmed.
+          holdLineup: AUTO_TABLES && Object.values(match.pendingBridgeResults || {}).some(p => p.gamePhase === game),
         }));
       }
       const changed = await bridgeClient.reconcile(desired, codenamesBridgeSynced);
-      if (changed) await saveTournamentData();
+      if (changed) {
+        await saveTournamentData();
+        // New matches need a room: don't wait for the next poll.
+        if (AUTO_TABLES) pollBridgeStatus().catch(e => console.error('[bridge] Status poll failed:', e.message));
+      }
     } while (bridgeSyncAgain);
   } finally {
     bridgeSyncRunning = false;
@@ -417,6 +426,7 @@ async function pollBridgeStatus() {
       const res = await bridgeClient.getBinding(match.threadId);
       if (res.ok) {
         bridgeStatus[match.threadId] = codenamesBridge.summariseStatus(res.data);
+        if (AUTO_TABLES && bridgeStatus[match.threadId].state === 'no_room') await requestTable(match);
       } else if (res.status === 404) {
         // The BGA bot has forgotten this thread (e.g. a fresh database): bind it again.
         delete codenamesBridgeSynced[match.threadId];
@@ -431,6 +441,20 @@ async function pollBridgeStatus() {
     }
   } finally {
     bridgeStatusRunning = false;
+  }
+}
+
+// Get the BGA bot to host a room for a match that has none (a new match, or its
+// room is gone). Runs again with every poll until there is one; meanwhile
+// players can still post their own.
+async function requestTable(match) {
+  const res = await bridgeClient.openTable(match.threadId);
+  if (res.ok) {
+    tableRequestFailed.delete(match.threadId);
+    if (res.data && res.data.created) console.log(`[bridge] Room ${res.data.room_url} opened for match ${match.matchNumber}`);
+  } else if (!tableRequestFailed.has(match.threadId)) {
+    tableRequestFailed.add(match.threadId);
+    console.warn(`[bridge] No room for match ${match.matchNumber} yet, will keep trying: ${res.error || `HTTP ${res.status} ${JSON.stringify(res.data)}`}`);
   }
 }
 
@@ -1125,7 +1149,7 @@ async function allocateRound(guild, { restart = false, deadlineMs: keepDeadlineM
         reason: 'Tournament game thread',
       });
       await thread.send(cards.gameCard({
-        round: tournament.currentRound, matchNumber, gameIndex: 1, games, bridgeEnabled: bridgeClient.enabled, intro: true,
+        round: tournament.currentRound, matchNumber, gameIndex: 1, games, bridgeEnabled: bridgeClient.enabled, autoTables: AUTO_TABLES, intro: true,
       }));
       tournament.activeMatches.push({ grouping, games: roundEntry.games || undefined, gamesPlanned: gamesPerMatch, phaseSequence: roundEntry.games ? undefined : phaseSequence, threadId: thread.id, matchNumber, gamePhase: 1, game1Result: null, phaseResults: {}, matchCreatedAt: new Date().toISOString() });
     } catch (e) {
@@ -1928,7 +1952,7 @@ async function recordGameResult(ctx, matchData, winner, assassin, remainingCards
     await safely('reply with the result', () => ctx.reply(`${resultLine}\n\n_Game ${nextPhase} is starting._`));
     await safely('post the next game card', () => ctx.channel.send(cards.gameCard({
       round: tournament.currentRound, matchNumber: matchData.matchNumber, gameIndex: nextPhase,
-      games: getMatchGames(matchData), bridgeEnabled: bridgeClient.enabled,
+      games: getMatchGames(matchData), bridgeEnabled: bridgeClient.enabled, autoTables: AUTO_TABLES,
     })));
     return;
   }
