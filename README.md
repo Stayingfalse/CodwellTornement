@@ -158,6 +158,7 @@ Copy `.env.example` to `.env` and fill in the values before starting the bot.
 | `RESULT_WARN_MINUTES` | ⬜ | `15` | Within this many minutes of the previous game being logged, the buttons ask "Has Game N really been played and finished?" before going on. |
 | `BRIDGE_TOKEN` | ⬜ | — | Shared secret with the BGA bot's Codenames watcher. Turns on automatic results; see [Codenames bridge](docs/codenames-bridge.md) |
 | `BRIDGE_URLS` | ⬜ | — | Comma-separated base URLs of the BGA bot's bridge API, tried in order (internal first, public HTTPS fallback) |
+| `AUTO_TABLES` | ⬜ | `0` | `1` has the BGA bot create each match's codenames.game room, seat the players and start every game. See [hosted rooms](docs/codenames-bridge.md#rooms-the-bot-hosts) |
 
 ### Required Bot Permissions
 

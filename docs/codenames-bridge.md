@@ -31,6 +31,32 @@ The full API contract is in that repo's
    - **The game's line-up was already logged by hand:** it is ignored
      quietly (nothing is posted in the thread).
 
+## Rooms the bot hosts
+
+With `AUTO_TABLES=1`, nobody has to create a room. When a match thread opens,
+this bot asks the BGA bot for a table, and the BGA bot creates the room and
+runs it as its host:
+
+- **Seats:** players open the room from the card and enter their name. Each is
+  matched to their Discord account as usual, then put in the right seat.
+- **Hosts:** every matched player is made a host as well, so anyone can start a
+  game or press **Play next game** if they don't want to wait for the bot.
+- **Start:** each game starts 20 seconds after all four are seated. They don't
+  need to be online at the same time; entering the room once is enough.
+- **Next game:** once a result is logged, the next game opens in the same room
+  (at least a minute after the last one ended) with everyone in their new
+  seats. While a result is waiting to be confirmed, the bot holds off.
+  **Dismiss** makes it open the same game again.
+- **Fallbacks:** if a room can't be created, the request is repeated every 2
+  minutes, and players can post their own room link instead. The bot then
+  leaves running that room to them. If a room disappears, a new one is made.
+
+The games the bot starts use its own English word list, not the site's. A
+player can pick another language in the room before the first game; the bot
+then leaves starting the games to the players.
+
+It is off by default and needs a BGA bot version that supports hosted tables.
+
 ## Live status and nudges
 
 - **Dashboard:** every 2 minutes the bot asks the BGA bot what's happening in
@@ -94,6 +120,7 @@ the match threads (it needs **View Channel**, **Send Messages in Threads** and
 |---|---|
 | `BRIDGE_TOKEN` | Shared secret with the BGA bot. Leave empty to turn the bridge off. |
 | `BRIDGE_URLS` | Comma-separated base URLs of the BGA bot's bridge API, tried in order: internal first, public HTTPS fallback. Example: `http://bga-bot:8081,https://bga.example.com` |
+| `AUTO_TABLES` | `1` to have the BGA bot create and run each match's room (see above). Off by default. |
 
 The BGA bot sends results to `POST /api/bridge/codenames/result` on this bot's
 web server. Give it both addresses in its `BRIDGE_CALLBACK_URLS`, e.g.

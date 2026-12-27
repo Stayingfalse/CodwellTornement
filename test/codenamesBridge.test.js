@@ -267,7 +267,7 @@ test('summariseStatus picks the most active room and keeps the turn details', ()
     ],
   }, 'now');
   assert.deepEqual(status, {
-    state: 'in_progress', roomCount: 2, roomGame: 2, activeTeam: 'red', activeRole: 'operatives',
+    state: 'in_progress', roomCount: 2, hosted: false, roomGame: 2, activeTeam: 'red', activeRole: 'operatives',
     waitingOn: [{ name: 'Alice', id: '1' }, { name: 'Guest', id: null }],
     turnStartedAt: '2026-10-12T10:00:00+00:00', clue: { word: 'OCEAN', number: '2' },
     remaining: { red: 3, blue: 5 }, connected: true, checkedAt: 'now',
@@ -297,4 +297,32 @@ test('buildBinding sends the round deadline in seconds', () => {
   const binding = bridge.buildBinding({ guildId: '9', externalRef: 'R1M1', grouping: GROUPING, currentGrouping: GROUPING, game: 1, deadlineMs: 1_800_000_000_500 });
   assert.equal(binding.deadline, 1_800_000_000);
   assert.equal(bridge.buildBinding({ guildId: '9', externalRef: 'R1M1', grouping: GROUPING, game: 1 }).deadline, null);
+});
+
+test('openTable asks the BGA bot to host a room for the thread', async () => {
+  const calls = [];
+  const client = bridge.createBridgeClient({
+    token: 't', baseUrls: ['http://bga'],
+    fetchImpl: async (url, opts) => { calls.push([opts.method, url]); return { status: 200, json: async () => ({ room_id: 'r', created: true }) }; },
+  });
+  const res = await client.openTable('600');
+  assert.deepEqual(calls, [['POST', 'http://bga/api/bridge/codenames/bindings/600/table']]);
+  assert.equal(res.data.created, true);
+});
+
+test('buildBinding holds the line-up back while a result waits to be confirmed', () => {
+  const grouping = { blue: { spymaster: '1', guesser: '2' }, red: { spymaster: '3', guesser: '4' } };
+  const base = { guildId: '5', externalRef: 'R1M1', grouping, currentGrouping: grouping, game: 1 };
+  assert.equal(bridge.buildBinding(base).lineup.game, 1);
+  const held = bridge.buildBinding({ ...base, holdLineup: true });
+  assert.equal(held.lineup, null);
+  assert.equal(held.players.length, 4);
+});
+
+test('nudges for a hosted room only ask players to enter it', () => {
+  const status = bridge.summariseStatus({ rooms: [{ phase: 'lobby', hosted: true }] });
+  assert.equal(status.hosted, true);
+  const plan = bridge.planNudge({ status, players: ['1'], game: 2 });
+  assert.match(plan.content, /enter your name/);
+  assert.match(bridge.planNudge({ status: { ...status, hosted: false }, players: ['1'], game: 2 }).content, /Take your seats/);
 });
