@@ -72,6 +72,7 @@ Follow these steps in order for a smooth first deployment:
 
 - **One slash command** — `/tournament` posts the tournament message anywhere in your server
 - **Interactive sign-up** — players join (or withdraw) with a single button click; the message updates in real time with the current player list and a tournament size prediction
+- **Live nights or turn-based** — each match finds a night that suits all four players, with reminders, or starts turn-based straight away ([how planning works](docs/match-planning.md))
 - **Every pair against every player** — groups of four rotate each round until every pair has teamed up against every other player
 - **6-game matches** — each group plays all three ways of pairing up, each with both role configurations (fewer games when some were already played)
 - **Automatic thread creation** — a dedicated Discord thread is created for each match; players submit results with buttons inside their thread

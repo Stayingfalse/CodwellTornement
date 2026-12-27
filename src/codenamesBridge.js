@@ -199,7 +199,8 @@ function describeSeats(seats) {
 // last result the tournament processed from the thread; the BGA bot only
 // trusts the line-up once it matches the last result it reported. `holdLineup`
 // leaves the line-up out, which stops a room the BGA bot hosts from moving on.
-function buildBinding({ guildId, externalRef, grouping, currentGrouping, game, lastEventId, playerNames, deadlineMs, holdLineup = false }) {
+// Turns aren't pinged until `quietUntilMs` (the match is being played live).
+function buildBinding({ guildId, externalRef, grouping, currentGrouping, game, lastEventId, playerNames, deadlineMs, holdLineup = false, quietUntilMs = null }) {
   const ids = [grouping.blue.spymaster, grouping.blue.guesser, grouping.red.spymaster, grouping.red.guesser];
   const players = ids.filter(id => /^\d+$/.test(id));
   const names = {};
@@ -218,7 +219,7 @@ function buildBinding({ guildId, externalRef, grouping, currentGrouping, game, l
     };
   }
   const deadline = Number.isFinite(deadlineMs) && deadlineMs > 0 ? Math.floor(deadlineMs / 1000) : null;
-  return { guild_id: guildId, external_ref: externalRef, players, player_names: names, lineup, deadline };
+  return { guild_id: guildId, external_ref: externalRef, players, player_names: names, lineup, deadline, quiet_until: quietUntilMs ? Math.floor(quietUntilMs / 1000) : null };
 }
 
 const COLORS = new Set(['red', 'blue', 'neutral', 'black']);

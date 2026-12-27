@@ -33,9 +33,9 @@ The full API contract is in that repo's
 
 ## Rooms the bot hosts
 
-With `AUTO_TABLES=1`, nobody has to create a room. When a match thread opens,
-this bot asks the BGA bot for a table, and the BGA bot creates the room and
-runs it as its host:
+With `AUTO_TABLES=1`, nobody has to create a room. Once a match starts (turn-based,
+or 15 minutes before its [live night](match-planning.md)), this bot asks the BGA
+bot for a table, and the BGA bot creates the room and runs it as its host:
 
 - **Seats:** players open the room from the card and enter their name. Each is
   matched to their Discord account as usual, then put in the right seat.
@@ -65,12 +65,15 @@ It is off by default and needs a BGA bot version that supports hosted tables.
   "📎 No room posted yet", "🛋️ Room ready · Game 3 not started", "✋ Result
   waiting for confirmation". Waits turn amber after 24 hours and red after
   72, and there's a link to the match thread.
+- **Live nights:** turns aren't pinged for 12 hours from when the room opens. This
+  needs a BGA bot version that supports `quiet_until`; older ones keep pinging.
 - **Turn reminders (BGA bot):** a turn that has waited a day is pinged again,
   then once a day after that. Within 48 hours of the round deadline it's
   every 6 hours, and the ping says when the round ends. This is set with
   `CODENAMES_REMINDER_HOURS` on the BGA bot.
 - **Keep-alive messages (this bot, every 2–3 days)** now chase what's holding
   each match up:
+  - no date set and not started: see [planning](match-planning.md);
   - no room posted: the players are asked to create one;
   - the room is sitting in the lobby: they're asked to take their seats and
     start;
